@@ -44,3 +44,6 @@ Atau di Windows PowerShell / CMD:
 ```bash
 php vendor/bin/phpunit
 ```
+## Continuous Integration
+
+SkyCast menggunakan GitHub Actions untuk menjalankan pemeriksaan sintaks PHP dan pengujian PHPUnit secara otomatis pada setiap push dan pull request yang ditujukan ke branch `main`.
