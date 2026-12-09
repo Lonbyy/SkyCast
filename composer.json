@@ -1,0 +1,27 @@
+{
+    "name": "skycast/weather-dashboard",
+    "description": "SkyCast - Weather Intelligence Dashboard powered by Open-Meteo API",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "SkyCast\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SkyCast\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
