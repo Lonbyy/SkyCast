@@ -82,6 +82,29 @@ declare(strict_types=1);
             </div>
 
             <div class="navbar-actions">
+                <div class="unit-toggle" role="group" aria-label="Pilih satuan suhu">
+                    <button
+                        type="button"
+                        id="unit-celsius-btn"
+                        class="unit-toggle-btn is-active"
+                        data-unit="celsius"
+                        aria-pressed="true"
+                        title="Tampilkan suhu dalam Celsius (°C)"
+                    >
+                        °C
+                    </button>
+                    <button
+                        type="button"
+                        id="unit-fahrenheit-btn"
+                        class="unit-toggle-btn"
+                        data-unit="fahrenheit"
+                        aria-pressed="false"
+                        title="Tampilkan suhu dalam Fahrenheit (°F)"
+                    >
+                        °F
+                    </button>
+                </div>
+
                 <button
                     type="button"
                     id="theme-toggle-btn"
@@ -322,7 +345,7 @@ declare(strict_types=1);
                     <div class="section-header">
                         <div>
                             <h2 id="analytics-heading" class="section-title">Analitik Temperatur</h2>
-                            <p class="section-subtitle">Grafik perubahan suhu per jam (24 jam)</p>
+                            <p id="analytics-subtitle" class="section-subtitle">Grafik perubahan suhu per jam (24 jam)</p>
                         </div>
                     </div>
                     <div class="chart-container">
