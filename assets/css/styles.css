@@ -1425,3 +1425,304 @@ html[data-theme="dark"] .favorites-heading-icon {
         max-width: 210px;
     }
 }
+
+/* ==========================================================================
+   Favorite Cities & Search History Sections
+   ========================================================================== */
+
+.hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.btn-favorite {
+    background: var(--surface-elevated);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+}
+
+.btn-favorite:hover {
+    border-color: #f59e0b;
+    color: #d97706;
+}
+
+html[data-theme="dark"] .btn-favorite:hover {
+    color: #fbbf24;
+}
+
+.btn-favorite.is-favorited {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #b45309;
+}
+
+html[data-theme="dark"] .btn-favorite.is-favorited {
+    background: rgba(251, 191, 36, 0.15);
+    border-color: rgba(251, 191, 36, 0.4);
+    color: #fbbf24;
+}
+
+.btn-danger-soft {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+    border-color: var(--danger-border);
+    padding: 0.32rem 0.68rem;
+    font-size: 0.78rem;
+}
+
+.btn-danger-soft:hover {
+    opacity: 0.9;
+}
+
+.fav-btn-icon {
+    display: inline-flex;
+    width: 15px;
+    height: 15px;
+}
+
+.fav-btn-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.btn-favorite.is-favorited .fav-btn-icon svg {
+    fill: currentColor;
+}
+
+.saved-cities-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.favorites-section,
+.history-section {
+    height: 100%;
+    padding: 1.15rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+}
+
+.favorites-header,
+.history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 40px;
+    margin-bottom: 0.9rem;
+    flex-wrap: wrap;
+}
+
+.favorites-title-group,
+.history-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.history-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.favorites-heading-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+html[data-theme="dark"] .favorites-heading-icon {
+    background: rgba(251, 191, 36, 0.15);
+    color: #fbbf24;
+}
+
+.history-heading-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.favorites-heading-icon svg,
+.history-heading-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.favorites-count-badge {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-color);
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+}
+
+.favorites-feedback {
+    margin-bottom: 0.85rem;
+    padding: 0.55rem 0.85rem;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    transition: opacity 0.2s ease;
+}
+
+.favorites-feedback.is-removed {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+}
+
+.favorites-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+.favorites-empty {
+    width: 100%;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    background: var(--surface-elevated);
+    border: 1px dashed var(--border-strong);
+    color: var(--text-muted);
+    font-size: 0.86rem;
+    text-align: center;
+}
+
+.favorite-chip {
+    display: inline-flex;
+    align-items: stretch;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: var(--transition-theme), transform 0.15s ease;
+    max-width: 100%;
+}
+
+.favorite-chip:hover {
+    border-color: var(--accent-primary);
+    transform: translateY(-1px);
+}
+
+.favorite-chip.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-primary);
+}
+
+.favorite-select-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.1rem;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+}
+
+.favorite-city-name {
+    font-weight: 700;
+    font-size: 0.88rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 175px;
+}
+
+.favorite-chip.is-active .favorite-city-name {
+    color: var(--accent-primary);
+}
+
+.favorite-city-meta {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 175px;
+}
+
+.favorite-remove-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-left: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-muted);
+    width: 34px;
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    flex-shrink: 0;
+}
+
+.favorite-remove-btn:hover {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+@media (max-width: 980px) {
+    .saved-cities-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .favorites-section,
+    .history-section {
+        padding: 1rem 1.1rem;
+    }
+
+    .favorite-chip {
+        flex: 1 1 calc(50% - 0.35rem);
+        justify-content: space-between;
+    }
+
+    .favorite-city-name,
+    .favorite-city-meta {
+        max-width: 135px;
+    }
+}
+
+@media (max-width: 400px) {
+    .favorite-chip {
+        flex: 1 1 100%;
+    }
+
+    .favorite-city-name,
+    .favorite-city-meta {
+        max-width: 210px;
+    }
+}

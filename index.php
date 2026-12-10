@@ -129,27 +129,64 @@ declare(strict_types=1);
             <p>Gunakan kolom pencarian di atas untuk mencari kota di seluruh dunia dan melihat prakiraan cuaca lengkap.</p>
         </section>
 
-        <!-- Favorite Cities Bar -->
-        <section class="card favorites-section" aria-labelledby="favorites-heading">
-            <div class="favorites-header">
-                <div class="favorites-title-group">
-                    <span class="favorites-heading-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 2.75l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.31l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93L12 2.75z"/>
-                        </svg>
-                    </span>
-                    <div>
-                        <h2 id="favorites-heading" class="section-title">Kota Favorit</h2>
-                        <p class="section-subtitle">Akses cepat cuaca kota tersimpan</p>
+        <!-- Saved Collections: Favorite Cities & Search History -->
+        <div class="saved-cities-row">
+            <!-- Favorite Cities -->
+            <section class="card favorites-section" aria-labelledby="favorites-heading">
+                <div class="favorites-header">
+                    <div class="favorites-title-group">
+                        <span class="favorites-heading-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 2.75l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.31l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93L12 2.75z"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h2 id="favorites-heading" class="section-title">Kota Favorit</h2>
+                            <p class="section-subtitle">Akses cepat cuaca kota tersimpan</p>
+                        </div>
+                    </div>
+                    <span id="favorites-count-badge" class="favorites-count-badge">0 tersimpan</span>
+                </div>
+
+                <div id="favorites-feedback" class="favorites-feedback" role="status" aria-live="polite" hidden></div>
+
+                <div id="favorites-list" class="favorites-list" role="list" aria-label="Daftar kota favorit"></div>
+            </section>
+
+            <!-- Search History (Max 5 Recent Cities) -->
+            <section class="card history-section" aria-labelledby="history-heading">
+                <div class="history-header">
+                    <div class="history-title-group">
+                        <span class="history-heading-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="9"/>
+                                <path d="M12 7v5l3 2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h2 id="history-heading" class="section-title">Riwayat Pencarian</h2>
+                            <p class="section-subtitle">5 pencarian kota terakhir Anda</p>
+                        </div>
+                    </div>
+                    <div class="history-header-actions">
+                        <span id="history-count-badge" class="favorites-count-badge">0 / 5</span>
+                        <button
+                            type="button"
+                            id="clear-history-btn"
+                            class="btn btn-sm btn-danger-soft"
+                            aria-label="Hapus semua riwayat pencarian"
+                            hidden
+                        >
+                            Hapus Semua
+                        </button>
                     </div>
                 </div>
-                <span id="favorites-count-badge" class="favorites-count-badge">0 tersimpan</span>
-            </div>
 
-            <div id="favorites-feedback" class="favorites-feedback" role="status" aria-live="polite" hidden></div>
+                <div id="history-feedback" class="favorites-feedback" role="status" aria-live="polite" hidden></div>
 
-            <div id="favorites-list" class="favorites-list" role="list" aria-label="Daftar kota favorit"></div>
-        </section>
+                <div id="search-history-list" class="favorites-list" role="list" aria-label="Daftar riwayat pencarian kota"></div>
+            </section>
+        </div>
 
         <!-- Main Dashboard Content -->
         <div id="dashboard-content" class="dashboard-grid">

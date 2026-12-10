@@ -18,9 +18,11 @@
         theme: 'skycast-theme',
         city: 'skycast-active-city',
         favorites: 'skycast_favorite_cities',
+        history: 'skycast_search_history',
     };
 
     const MAX_COMPARE_CITIES = 3;
+    const MAX_SEARCH_HISTORY = 5;
     const API_TIMEOUT_MS = 15000;
 
     const API_BASE_URL = (function resolveApiBaseUrl() {
@@ -39,11 +41,13 @@
         activeCity: null,
         forecast: null,
         favoriteCities: [],
+        searchHistory: [],
         comparedCities: [],
         tempChart: null,
         searchDebounce: null,
         compareDebounce: null,
         favoriteFeedbackTimer: null,
+        historyFeedbackTimer: null,
         activeDropdownIndex: -1,
         activeWeatherController: null,
     };
@@ -71,6 +75,11 @@
         favoritesList: document.getElementById('favorites-list'),
         toggleFavoriteBtn: document.getElementById('toggle-favorite-btn'),
         toggleFavoriteLabel: document.getElementById('toggle-favorite-label'),
+
+        historyCountBadge: document.getElementById('history-count-badge'),
+        historyFeedback: document.getElementById('history-feedback'),
+        searchHistoryList: document.getElementById('search-history-list'),
+        clearHistoryBtn: document.getElementById('clear-history-btn'),
 
         cityName: document.getElementById('current-city-name'),
         cityRegion: document.getElementById('current-city-region'),
@@ -336,24 +345,31 @@
             Math.abs(Number(a.longitude) - Number(b.longitude)) < 0.01;
     }
 
-    function loadFavoriteCitiesFromStorage() {
+    function loadCityListFromStorage(storageKey, maxItems = null) {
         try {
-            const raw = localStorage.getItem(STORAGE_KEYS.favorites);
+            const raw = localStorage.getItem(storageKey);
             if (!raw) return [];
             const parsed = JSON.parse(raw);
             if (!Array.isArray(parsed)) return [];
 
             const deduped = [];
-            parsed.forEach((item) => {
-                const normalized = normalizeCity(item);
+            for (let i = 0; i < parsed.length; i++) {
+                const normalized = normalizeCity(parsed[i]);
                 if (normalized && !deduped.some((existing) => isSameCity(existing, normalized))) {
                     deduped.push(normalized);
+                    if (maxItems !== null && deduped.length >= maxItems) {
+                        break;
+                    }
                 }
-            });
+            }
             return deduped;
         } catch (e) {
             return [];
         }
+    }
+
+    function loadFavoriteCitiesFromStorage() {
+        return loadCityListFromStorage(STORAGE_KEYS.favorites);
     }
 
     function saveFavoriteCitiesToStorage() {
@@ -515,6 +531,153 @@
 
         if (els.toggleFavoriteBtn) {
             els.toggleFavoriteBtn.addEventListener('click', toggleCurrentCityFavorite);
+        }
+    }
+
+    /* ------------------------------------------------------------------
+       Weather Search History Management (Max 5 Recent Unique Cities)
+       ------------------------------------------------------------------ */
+    function loadSearchHistoryFromStorage() {
+        return loadCityListFromStorage(STORAGE_KEYS.history, MAX_SEARCH_HISTORY);
+    }
+
+    function saveSearchHistoryToStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(state.searchHistory));
+            return true;
+        } catch (e) {
+            showHistoryFeedback('Gagal menyimpan riwayat pencarian ke penyimpanan browser.', true);
+            return false;
+        }
+    }
+
+    function showHistoryFeedback(message, isRemoved = false) {
+        if (!els.historyFeedback) return;
+        clearTimeout(state.historyFeedbackTimer);
+        els.historyFeedback.textContent = message;
+        els.historyFeedback.classList.toggle('is-removed', Boolean(isRemoved));
+        els.historyFeedback.hidden = false;
+
+        state.historyFeedbackTimer = setTimeout(function () {
+            els.historyFeedback.hidden = true;
+        }, 3000);
+    }
+
+    function recordSearchHistory(city) {
+        const normalized = normalizeCity(city);
+        if (!normalized) return;
+
+        const filtered = state.searchHistory.filter((item) => !isSameCity(item, normalized));
+        filtered.unshift(normalized);
+        state.searchHistory = filtered.slice(0, MAX_SEARCH_HISTORY);
+
+        if (saveSearchHistoryToStorage()) {
+            renderSearchHistory();
+        }
+    }
+
+    function removeSearchHistoryItem(targetCity) {
+        const idx = state.searchHistory.findIndex((item) => isSameCity(item, targetCity));
+        if (idx === -1) return;
+
+        const [removed] = state.searchHistory.splice(idx, 1);
+        if (saveSearchHistoryToStorage()) {
+            renderSearchHistory();
+            showHistoryFeedback(`${removed.name} dihapus dari riwayat pencarian.`, true);
+        }
+    }
+
+    function clearAllSearchHistory() {
+        if (state.searchHistory.length === 0) return;
+
+        const confirmed = window.confirm('Hapus seluruh riwayat pencarian kota?');
+        if (!confirmed) return;
+
+        state.searchHistory = [];
+        if (saveSearchHistoryToStorage()) {
+            renderSearchHistory();
+            showHistoryFeedback('Seluruh riwayat pencarian berhasil dihapus.', true);
+        }
+    }
+
+    function renderSearchHistory() {
+        if (!els.searchHistoryList) return;
+
+        const total = state.searchHistory.length;
+        if (els.historyCountBadge) {
+            els.historyCountBadge.textContent = `${total} / ${MAX_SEARCH_HISTORY}`;
+        }
+        if (els.clearHistoryBtn) {
+            els.clearHistoryBtn.hidden = total === 0;
+        }
+
+        els.searchHistoryList.innerHTML = '';
+
+        if (total === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'favorites-empty';
+            empty.textContent = 'Belum ada riwayat pencarian. Cari nama kota pada kolom pencarian di atas untuk mulai mencatat riwayat.';
+            els.searchHistoryList.appendChild(empty);
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        state.searchHistory.forEach((historyCity) => {
+            const isCurrent = isSameCity(state.activeCity, historyCity);
+
+            const chip = document.createElement('div');
+            chip.className = 'favorite-chip' + (isCurrent ? ' is-active' : '');
+            chip.setAttribute('role', 'listitem');
+
+            const selectBtn = document.createElement('button');
+            selectBtn.type = 'button';
+            selectBtn.className = 'favorite-select-btn';
+            selectBtn.setAttribute('aria-label', `Cari ulang cuaca ${historyCity.name}`);
+            if (isCurrent) {
+                selectBtn.setAttribute('aria-current', 'true');
+            }
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'favorite-city-name';
+            nameSpan.textContent = historyCity.name;
+
+            const metaParts = [];
+            if (historyCity.admin1 && historyCity.admin1 !== historyCity.name) metaParts.push(historyCity.admin1);
+            if (historyCity.country) metaParts.push(historyCity.country);
+            const metaSpan = document.createElement('span');
+            metaSpan.className = 'favorite-city-meta';
+            metaSpan.textContent = metaParts.join(', ') || `${historyCity.latitude.toFixed(2)}, ${historyCity.longitude.toFixed(2)}`;
+
+            selectBtn.append(nameSpan, metaSpan);
+            selectBtn.addEventListener('click', function () {
+                els.searchInput.value = `${historyCity.name}${historyCity.country ? ', ' + historyCity.country : ''}`;
+                loadCityWeather(historyCity, { recordHistory: true });
+            });
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'favorite-remove-btn';
+            removeBtn.setAttribute('aria-label', `Hapus ${historyCity.name} dari riwayat pencarian`);
+            removeBtn.title = `Hapus ${historyCity.name} dari riwayat`;
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                removeSearchHistoryItem(historyCity);
+            });
+
+            chip.append(selectBtn, removeBtn);
+            fragment.appendChild(chip);
+        });
+
+        els.searchHistoryList.appendChild(fragment);
+    }
+
+    function initSearchHistory() {
+        state.searchHistory = loadSearchHistoryFromStorage();
+        renderSearchHistory();
+
+        if (els.clearHistoryBtn) {
+            els.clearHistoryBtn.addEventListener('click', clearAllSearchHistory);
         }
     }
 
@@ -897,9 +1060,11 @@
         });
     }
 
-    async function loadCityWeather(city) {
+    async function loadCityWeather(city, options = {}) {
         const normalizedCity = normalizeCity(city);
         if (!normalizedCity) return;
+
+        const shouldRecordHistory = Boolean(options.recordHistory);
 
         if (state.activeWeatherController) {
             state.activeWeatherController.abort();
@@ -910,6 +1075,7 @@
         state.activeCity = normalizedCity;
         updateFavoriteButtonState();
         renderFavoriteCities();
+        renderSearchHistory();
         hideError();
         setLoading(true);
         els.emptyState.hidden = true;
@@ -926,6 +1092,10 @@
                 localStorage.setItem(STORAGE_KEYS.city, JSON.stringify(normalizedCity));
             } catch (e) {
                 // Ignore storage errors
+            }
+
+            if (shouldRecordHistory) {
+                recordSearchHistory(normalizedCity);
             }
 
             const hourlyTimes = data.hourly && Array.isArray(data.hourly.time) ? data.hourly.time : [];
@@ -1081,14 +1251,16 @@
         });
     }
 
+    function handleMainCitySelected(city) {
+        els.searchInput.value = `${city.name}${city.country ? ', ' + city.country : ''}`;
+        loadCityWeather(city, { recordHistory: true });
+    }
+
     function initSearch() {
         els.searchForm.addEventListener('submit', function (e) {
             e.preventDefault();
             clearTimeout(state.searchDebounce);
-            performCitySearch(els.searchInput.value, els.searchResults, els.searchInput, function (city) {
-                els.searchInput.value = `${city.name}${city.country ? ', ' + city.country : ''}`;
-                loadCityWeather(city);
-            });
+            performCitySearch(els.searchInput.value, els.searchResults, els.searchInput, handleMainCitySelected);
         });
 
         els.searchInput.addEventListener('input', function () {
@@ -1100,10 +1272,7 @@
                 return;
             }
             state.searchDebounce = setTimeout(function () {
-                performCitySearch(val, els.searchResults, els.searchInput, function (city) {
-                    els.searchInput.value = `${city.name}${city.country ? ', ' + city.country : ''}`;
-                    loadCityWeather(city);
-                });
+                performCitySearch(val, els.searchResults, els.searchInput, handleMainCitySelected);
             }, 350);
         });
 
@@ -1318,6 +1487,7 @@
     function init() {
         initTheme();
         initFavorites();
+        initSearchHistory();
         initSearch();
         initComparison();
 
