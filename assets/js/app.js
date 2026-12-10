@@ -5,6 +5,7 @@
     'use strict';
 
     const DEFAULT_CITY = {
+        id: 1642911,
         name: 'Jakarta',
         country: 'Indonesia',
         admin1: 'Jakarta',
@@ -16,6 +17,7 @@
     const STORAGE_KEYS = {
         theme: 'skycast-theme',
         city: 'skycast-active-city',
+        favorites: 'skycast_favorite_cities',
     };
 
     const MAX_COMPARE_CITIES = 3;
@@ -36,10 +38,12 @@
     const state = {
         activeCity: null,
         forecast: null,
+        favoriteCities: [],
         comparedCities: [],
         tempChart: null,
         searchDebounce: null,
         compareDebounce: null,
+        favoriteFeedbackTimer: null,
         activeDropdownIndex: -1,
         activeWeatherController: null,
     };
@@ -61,6 +65,12 @@
         loading: document.getElementById('dashboard-loading'),
         emptyState: document.getElementById('dashboard-empty'),
         dashboardContent: document.getElementById('dashboard-content'),
+
+        favoritesCountBadge: document.getElementById('favorites-count-badge'),
+        favoritesFeedback: document.getElementById('favorites-feedback'),
+        favoritesList: document.getElementById('favorites-list'),
+        toggleFavoriteBtn: document.getElementById('toggle-favorite-btn'),
+        toggleFavoriteLabel: document.getElementById('toggle-favorite-label'),
 
         cityName: document.getElementById('current-city-name'),
         cityRegion: document.getElementById('current-city-region'),
@@ -207,13 +217,6 @@
         return `${Math.round(Number(val))}${unit}`;
     }
 
-    function formatNumber(val, decimals = 1, suffix = '') {
-        if (val === null || val === undefined || Number.isNaN(Number(val))) {
-            return 'Tidak tersedia';
-        }
-        return `${Number(val).toFixed(decimals)}${suffix}`;
-    }
-
     function getWindDirectionLabel(degrees) {
         if (degrees === null || degrees === undefined || Number.isNaN(Number(degrees))) {
             return 'Tidak tersedia';
@@ -278,6 +281,240 @@
             return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dt);
         } catch (e) {
             return dateStr;
+        }
+    }
+
+    /* ------------------------------------------------------------------
+       City Identity & Favorite Cities Management
+       ------------------------------------------------------------------ */
+    function isValidCityObject(city) {
+        return Boolean(
+            city &&
+            typeof city === 'object' &&
+            typeof city.name === 'string' &&
+            city.name.trim() !== '' &&
+            Number.isFinite(Number(city.latitude)) &&
+            Number.isFinite(Number(city.longitude)) &&
+            Number(city.latitude) >= -90 &&
+            Number(city.latitude) <= 90 &&
+            Number(city.longitude) >= -180 &&
+            Number(city.longitude) <= 180
+        );
+    }
+
+    function normalizeCity(city) {
+        if (!isValidCityObject(city)) {
+            return null;
+        }
+        const lat = Number(city.latitude);
+        const lon = Number(city.longitude);
+        const numericId = city.id !== null && city.id !== undefined && Number.isFinite(Number(city.id))
+            ? Number(city.id)
+            : null;
+        const stableKey = numericId !== null
+            ? `id:${numericId}`
+            : `coord:${lat.toFixed(4)},${lon.toFixed(4)}`;
+
+        return {
+            id: numericId,
+            stableKey: stableKey,
+            name: city.name.trim(),
+            country: typeof city.country === 'string' ? city.country.trim() : '',
+            admin1: typeof city.admin1 === 'string' && city.admin1.trim() !== '' ? city.admin1.trim() : null,
+            latitude: lat,
+            longitude: lon,
+            timezone: typeof city.timezone === 'string' && city.timezone.trim() !== '' ? city.timezone.trim() : 'auto',
+        };
+    }
+
+    function isSameCity(a, b) {
+        if (!a || !b) return false;
+        if (a.id !== null && a.id !== undefined && b.id !== null && b.id !== undefined) {
+            return Number(a.id) === Number(b.id);
+        }
+        return Math.abs(Number(a.latitude) - Number(b.latitude)) < 0.01 &&
+            Math.abs(Number(a.longitude) - Number(b.longitude)) < 0.01;
+    }
+
+    function loadFavoriteCitiesFromStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEYS.favorites);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+
+            const deduped = [];
+            parsed.forEach((item) => {
+                const normalized = normalizeCity(item);
+                if (normalized && !deduped.some((existing) => isSameCity(existing, normalized))) {
+                    deduped.push(normalized);
+                }
+            });
+            return deduped;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveFavoriteCitiesToStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(state.favoriteCities));
+            return true;
+        } catch (e) {
+            showFavoriteFeedback('Gagal menyimpan kota favorit ke penyimpanan browser.', true);
+            return false;
+        }
+    }
+
+    function isCityFavorited(city) {
+        if (!city) return false;
+        return state.favoriteCities.some((fav) => isSameCity(fav, city));
+    }
+
+    function showFavoriteFeedback(message, isRemoved = false) {
+        if (!els.favoritesFeedback) return;
+        clearTimeout(state.favoriteFeedbackTimer);
+        els.favoritesFeedback.textContent = message;
+        els.favoritesFeedback.classList.toggle('is-removed', Boolean(isRemoved));
+        els.favoritesFeedback.hidden = false;
+
+        state.favoriteFeedbackTimer = setTimeout(function () {
+            els.favoritesFeedback.hidden = true;
+        }, 3200);
+    }
+
+    function updateFavoriteButtonState() {
+        if (!els.toggleFavoriteBtn || !els.toggleFavoriteLabel) return;
+        const active = state.activeCity;
+        const favorited = isCityFavorited(active);
+
+        els.toggleFavoriteBtn.disabled = !active;
+        els.toggleFavoriteBtn.classList.toggle('is-favorited', favorited);
+        els.toggleFavoriteBtn.setAttribute('aria-pressed', String(favorited));
+        els.toggleFavoriteBtn.setAttribute(
+            'aria-label',
+            favorited ? 'Hapus kota ini dari favorit' : 'Simpan kota ini ke favorit'
+        );
+        els.toggleFavoriteLabel.textContent = favorited ? 'Tersimpan di Favorit' : 'Simpan Favorit';
+    }
+
+    function addFavoriteCity(city) {
+        const normalized = normalizeCity(city);
+        if (!normalized) return;
+
+        if (isCityFavorited(normalized)) {
+            showFavoriteFeedback(`${normalized.name} sudah ada di daftar favorit.`, false);
+            updateFavoriteButtonState();
+            return;
+        }
+
+        state.favoriteCities.unshift(normalized);
+        if (saveFavoriteCitiesToStorage()) {
+            renderFavoriteCities();
+            updateFavoriteButtonState();
+            showFavoriteFeedback(`${normalized.name} ditambahkan ke Kota Favorit.`, false);
+        }
+    }
+
+    function removeFavoriteCity(targetCity) {
+        const idx = state.favoriteCities.findIndex((fav) => isSameCity(fav, targetCity));
+        if (idx === -1) return;
+
+        const [removed] = state.favoriteCities.splice(idx, 1);
+        if (saveFavoriteCitiesToStorage()) {
+            renderFavoriteCities();
+            updateFavoriteButtonState();
+            showFavoriteFeedback(`${removed.name} dihapus dari Kota Favorit.`, true);
+        }
+    }
+
+    function toggleCurrentCityFavorite() {
+        if (!state.activeCity) return;
+        if (isCityFavorited(state.activeCity)) {
+            removeFavoriteCity(state.activeCity);
+        } else {
+            addFavoriteCity(state.activeCity);
+        }
+    }
+
+    function renderFavoriteCities() {
+        if (!els.favoritesList) return;
+
+        const total = state.favoriteCities.length;
+        if (els.favoritesCountBadge) {
+            els.favoritesCountBadge.textContent = `${total} tersimpan`;
+        }
+
+        els.favoritesList.innerHTML = '';
+
+        if (total === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'favorites-empty';
+            empty.textContent = 'Belum ada kota favorit. Klik tombol "Simpan Favorit" pada kota aktif untuk menyimpannya di sini.';
+            els.favoritesList.appendChild(empty);
+            return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        state.favoriteCities.forEach((favCity) => {
+            const isCurrent = isSameCity(state.activeCity, favCity);
+
+            const chip = document.createElement('div');
+            chip.className = 'favorite-chip' + (isCurrent ? ' is-active' : '');
+            chip.setAttribute('role', 'listitem');
+
+            const selectBtn = document.createElement('button');
+            selectBtn.type = 'button';
+            selectBtn.className = 'favorite-select-btn';
+            selectBtn.setAttribute('aria-label', `Tampilkan cuaca ${favCity.name}`);
+            if (isCurrent) {
+                selectBtn.setAttribute('aria-current', 'true');
+            }
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'favorite-city-name';
+            nameSpan.textContent = favCity.name;
+
+            const metaParts = [];
+            if (favCity.admin1 && favCity.admin1 !== favCity.name) metaParts.push(favCity.admin1);
+            if (favCity.country) metaParts.push(favCity.country);
+            const metaSpan = document.createElement('span');
+            metaSpan.className = 'favorite-city-meta';
+            metaSpan.textContent = metaParts.join(', ') || `${favCity.latitude.toFixed(2)}, ${favCity.longitude.toFixed(2)}`;
+
+            selectBtn.append(nameSpan, metaSpan);
+            selectBtn.addEventListener('click', function () {
+                if (!isSameCity(state.activeCity, favCity)) {
+                    els.searchInput.value = `${favCity.name}${favCity.country ? ', ' + favCity.country : ''}`;
+                    loadCityWeather(favCity);
+                }
+            });
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'favorite-remove-btn';
+            removeBtn.setAttribute('aria-label', `Hapus ${favCity.name} dari favorit`);
+            removeBtn.title = `Hapus ${favCity.name} dari favorit`;
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                removeFavoriteCity(favCity);
+            });
+
+            chip.append(selectBtn, removeBtn);
+            fragment.appendChild(chip);
+        });
+
+        els.favoritesList.appendChild(fragment);
+    }
+
+    function initFavorites() {
+        state.favoriteCities = loadFavoriteCitiesFromStorage();
+        renderFavoriteCities();
+        updateFavoriteButtonState();
+
+        if (els.toggleFavoriteBtn) {
+            els.toggleFavoriteBtn.addEventListener('click', toggleCurrentCityFavorite);
         }
     }
 
@@ -661,19 +898,24 @@
     }
 
     async function loadCityWeather(city) {
+        const normalizedCity = normalizeCity(city);
+        if (!normalizedCity) return;
+
         if (state.activeWeatherController) {
             state.activeWeatherController.abort();
         }
         const controller = new AbortController();
         state.activeWeatherController = controller;
 
-        state.activeCity = city;
+        state.activeCity = normalizedCity;
+        updateFavoriteButtonState();
+        renderFavoriteCities();
         hideError();
         setLoading(true);
         els.emptyState.hidden = true;
 
         try {
-            const response = await getWeatherApi(city, controller.signal);
+            const response = await getWeatherApi(normalizedCity, controller.signal);
             const data = response && response.data ? response.data : null;
             if (!data || !data.current) {
                 throw new Error('Data cuaca dari server tidak lengkap.');
@@ -681,7 +923,7 @@
             state.forecast = data;
 
             try {
-                localStorage.setItem(STORAGE_KEYS.city, JSON.stringify(city));
+                localStorage.setItem(STORAGE_KEYS.city, JSON.stringify(normalizedCity));
             } catch (e) {
                 // Ignore storage errors
             }
@@ -690,7 +932,7 @@
             const currentIso = data.current && data.current.time ? data.current.time : null;
             const startHourIdx = findStartingHourIndex(hourlyTimes, currentIso);
 
-            renderHero(city, data);
+            renderHero(normalizedCity, data);
             renderMetrics(data, startHourIdx);
             renderHourlyForecast(data, startHourIdx);
             renderDailyForecast(data);
@@ -891,10 +1133,6 @@
         els.compareNotice.hidden = true;
     }
 
-    function isSameCity(a, b) {
-        return Math.abs(a.latitude - b.latitude) < 0.01 && Math.abs(a.longitude - b.longitude) < 0.01;
-    }
-
     async function addCityToComparison(city) {
         hideCompareNotice();
 
@@ -1066,18 +1304,8 @@
         try {
             const raw = localStorage.getItem(STORAGE_KEYS.city);
             if (raw) {
-                const parsed = JSON.parse(raw);
-                if (
-                    parsed &&
-                    typeof parsed.name === 'string' &&
-                    parsed.name.trim() !== '' &&
-                    Number.isFinite(parsed.latitude) &&
-                    Number.isFinite(parsed.longitude) &&
-                    parsed.latitude >= -90 &&
-                    parsed.latitude <= 90 &&
-                    parsed.longitude >= -180 &&
-                    parsed.longitude <= 180
-                ) {
+                const parsed = normalizeCity(JSON.parse(raw));
+                if (parsed) {
                     return parsed;
                 }
             }
@@ -1089,6 +1317,7 @@
 
     function init() {
         initTheme();
+        initFavorites();
         initSearch();
         initComparison();
 

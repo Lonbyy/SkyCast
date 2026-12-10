@@ -129,6 +129,28 @@ declare(strict_types=1);
             <p>Gunakan kolom pencarian di atas untuk mencari kota di seluruh dunia dan melihat prakiraan cuaca lengkap.</p>
         </section>
 
+        <!-- Favorite Cities Bar -->
+        <section class="card favorites-section" aria-labelledby="favorites-heading">
+            <div class="favorites-header">
+                <div class="favorites-title-group">
+                    <span class="favorites-heading-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2.75l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.31l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93L12 2.75z"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 id="favorites-heading" class="section-title">Kota Favorit</h2>
+                        <p class="section-subtitle">Akses cepat cuaca kota tersimpan</p>
+                    </div>
+                </div>
+                <span id="favorites-count-badge" class="favorites-count-badge">0 tersimpan</span>
+            </div>
+
+            <div id="favorites-feedback" class="favorites-feedback" role="status" aria-live="polite" hidden></div>
+
+            <div id="favorites-list" class="favorites-list" role="list" aria-label="Daftar kota favorit"></div>
+        </section>
+
         <!-- Main Dashboard Content -->
         <div id="dashboard-content" class="dashboard-grid">
             <!-- Hero Current Weather -->
@@ -144,6 +166,19 @@ declare(strict_types=1);
                         <p id="current-local-datetime" class="local-datetime">—</p>
                     </div>
                     <div class="hero-actions">
+                        <button
+                            type="button"
+                            id="toggle-favorite-btn"
+                            class="btn btn-favorite btn-sm"
+                            aria-pressed="false"
+                        >
+                            <span class="fav-btn-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 2.75l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.31l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93L12 2.75z" stroke-linejoin="round"/>
+                                </svg>
+                            </span>
+                            <span id="toggle-favorite-label">Simpan Favorit</span>
+                        </button>
                         <button type="button" id="add-current-compare-btn" class="btn btn-outline btn-sm">
                             + Bandingkan Kota Ini
                         </button>
