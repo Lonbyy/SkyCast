@@ -16,9 +16,15 @@
 
     const STORAGE_KEYS = {
         theme: 'skycast-theme',
+        unit: 'skycast_temperature_unit',
         city: 'skycast-active-city',
         favorites: 'skycast_favorite_cities',
         history: 'skycast_search_history',
+    };
+
+    const TEMPERATURE_UNITS = {
+        celsius: 'celsius',
+        fahrenheit: 'fahrenheit',
     };
 
     const MAX_COMPARE_CITIES = 3;
@@ -38,6 +44,7 @@
     })();
 
     const state = {
+        temperatureUnit: TEMPERATURE_UNITS.celsius,
         activeCity: null,
         forecast: null,
         favoriteCities: [],
@@ -56,6 +63,8 @@
        DOM Elements
        ------------------------------------------------------------------ */
     const els = {
+        unitCelsiusBtn: document.getElementById('unit-celsius-btn'),
+        unitFahrenheitBtn: document.getElementById('unit-fahrenheit-btn'),
         themeToggleBtn: document.getElementById('theme-toggle-btn'),
         themeToggleLabel: document.getElementById('theme-toggle-label'),
 
@@ -103,6 +112,7 @@
 
         hourlyList: document.getElementById('hourly-scroll-list'),
         dailyList: document.getElementById('daily-forecast-list'),
+        analyticsSubtitle: document.getElementById('analytics-subtitle'),
         chartCanvas: document.getElementById('hourly-temp-chart'),
 
         addCurrentCompareBtn: document.getElementById('add-current-compare-btn'),
@@ -217,13 +227,134 @@
     }
 
     /* ------------------------------------------------------------------
+       Centralized Temperature Unit Converter (°C <-> °F)
+       Base forecast values in state are strictly kept in Celsius (°C).
+       ------------------------------------------------------------------ */
+    function celsiusToFahrenheit(celsius) {
+        return (Number(celsius) * 9) / 5 + 32;
+    }
+
+    function fahrenheitToCelsius(fahrenheit) {
+        return ((Number(fahrenheit) - 32) * 5) / 9;
+    }
+
+    function normalizeTemperatureUnit(unit) {
+        return unit === TEMPERATURE_UNITS.fahrenheit
+            ? TEMPERATURE_UNITS.fahrenheit
+            : TEMPERATURE_UNITS.celsius;
+    }
+
+    function loadTemperatureUnitFromStorage() {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEYS.unit);
+            return normalizeTemperatureUnit(saved);
+        } catch (e) {
+            return TEMPERATURE_UNITS.celsius;
+        }
+    }
+
+    function convertTemperatureValue(celsiusVal) {
+        if (celsiusVal === null || celsiusVal === undefined || Number.isNaN(Number(celsiusVal))) {
+            return null;
+        }
+        const c = Number(celsiusVal);
+        if (state.temperatureUnit === TEMPERATURE_UNITS.fahrenheit) {
+            return celsiusToFahrenheit(c);
+        }
+        return c;
+    }
+
+    function getTemperatureUnitSymbol(compact = false) {
+        if (compact) {
+            return '°';
+        }
+        return state.temperatureUnit === TEMPERATURE_UNITS.fahrenheit ? '°F' : '°C';
+    }
+
+    function updateTemperatureUnitButtons() {
+        const isFahrenheit = state.temperatureUnit === TEMPERATURE_UNITS.fahrenheit;
+
+        if (els.unitCelsiusBtn) {
+            els.unitCelsiusBtn.classList.toggle('is-active', !isFahrenheit);
+            els.unitCelsiusBtn.setAttribute('aria-pressed', String(!isFahrenheit));
+        }
+        if (els.unitFahrenheitBtn) {
+            els.unitFahrenheitBtn.classList.toggle('is-active', isFahrenheit);
+            els.unitFahrenheitBtn.setAttribute('aria-pressed', String(isFahrenheit));
+        }
+        if (els.analyticsSubtitle) {
+            const unitLabel = isFahrenheit ? '°F' : '°C';
+            els.analyticsSubtitle.textContent = `Grafik perubahan suhu per jam (24 jam, ${unitLabel})`;
+        }
+    }
+
+    function reRenderTemperatureViews() {
+        if (state.activeCity && state.forecast) {
+            const hourlyTimes = state.forecast.hourly && Array.isArray(state.forecast.hourly.time)
+                ? state.forecast.hourly.time
+                : [];
+            const currentIso = state.forecast.current && state.forecast.current.time
+                ? state.forecast.current.time
+                : null;
+            const startHourIdx = findStartingHourIndex(hourlyTimes, currentIso);
+
+            renderHero(state.activeCity, state.forecast);
+            renderHourlyForecast(state.forecast, startHourIdx);
+            renderDailyForecast(state.forecast);
+            renderTemperatureChart(state.forecast);
+        }
+
+        if (state.comparedCities.length > 0) {
+            renderCompareGrid();
+        }
+    }
+
+    function setTemperatureUnit(unit, persist = true) {
+        const normalized = normalizeTemperatureUnit(unit);
+        const changed = state.temperatureUnit !== normalized;
+        state.temperatureUnit = normalized;
+
+        if (persist) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.unit, normalized);
+            } catch (e) {
+                // Ignore storage quota/privacy mode errors
+            }
+        }
+
+        updateTemperatureUnitButtons();
+
+        if (changed) {
+            reRenderTemperatureViews();
+        }
+    }
+
+    function initTemperatureUnit() {
+        state.temperatureUnit = loadTemperatureUnitFromStorage();
+        updateTemperatureUnitButtons();
+
+        if (els.unitCelsiusBtn) {
+            els.unitCelsiusBtn.addEventListener('click', function () {
+                setTemperatureUnit(TEMPERATURE_UNITS.celsius, true);
+            });
+        }
+
+        if (els.unitFahrenheitBtn) {
+            els.unitFahrenheitBtn.addEventListener('click', function () {
+                setTemperatureUnit(TEMPERATURE_UNITS.fahrenheit, true);
+            });
+        }
+    }
+
+    /* ------------------------------------------------------------------
        Formatting Helpers
        ------------------------------------------------------------------ */
-    function formatTemp(val, unit = '°C') {
-        if (val === null || val === undefined || Number.isNaN(Number(val))) {
+    function formatTemp(celsiusVal, compact = false) {
+        const converted = convertTemperatureValue(celsiusVal);
+        if (converted === null) {
             return '—';
         }
-        return `${Math.round(Number(val))}${unit}`;
+        return `${Math.round(converted)}${getTemperatureUnitSymbol(compact)}`;
     }
 
     function getWindDirectionLabel(degrees) {
@@ -808,9 +939,9 @@
         els.localDatetime.textContent = formatLocalDateTime(data.timezone || city.timezone);
 
         els.weatherIcon.innerHTML = getWeatherSvg(weatherInfo.icon);
-        els.temperature.textContent = formatTemp(current.temperature_2m, '°C');
+        els.temperature.textContent = formatTemp(current.temperature_2m, false);
         els.condition.textContent = weatherInfo.label;
-        els.feelsLike.textContent = `Terasa seperti ${formatTemp(current.apparent_temperature, '°C')}`;
+        els.feelsLike.textContent = `Terasa seperti ${formatTemp(current.apparent_temperature, false)}`;
 
         const sunriseVal = Array.isArray(daily.sunrise) && daily.sunrise[0] ? formatTimeOnly(daily.sunrise[0]) : '—';
         const sunsetVal = Array.isArray(daily.sunset) && daily.sunset[0] ? formatTimeOnly(daily.sunset[0]) : '—';
@@ -885,7 +1016,7 @@
 
             const tempEl = document.createElement('div');
             tempEl.className = 'hourly-temp';
-            tempEl.textContent = formatTemp(temps[i], '°');
+            tempEl.textContent = formatTemp(temps[i], true);
 
             const precipEl = document.createElement('div');
             precipEl.className = 'hourly-precip';
@@ -945,10 +1076,10 @@
             tempCol.className = 'daily-temps';
             const maxEl = document.createElement('span');
             maxEl.className = 'daily-temp-max';
-            maxEl.textContent = formatTemp(maxTemps[i], '°');
+            maxEl.textContent = formatTemp(maxTemps[i], true);
             const minEl = document.createElement('span');
             minEl.className = 'daily-temp-min';
-            minEl.textContent = formatTemp(minTemps[i], '°');
+            minEl.textContent = formatTemp(minTemps[i], true);
             tempCol.append(maxEl, minEl);
 
             row.append(dayCol, iconCol, condCol, tempCol);
@@ -970,12 +1101,14 @@
         const currentIso = data.current && data.current.time ? data.current.time : null;
         const startIdx = findStartingHourIndex(times, currentIso);
         const endIdx = Math.min(times.length, startIdx + 24);
+        const unitSymbol = getTemperatureUnitSymbol(false);
 
         const labels = [];
         const values = [];
         for (let i = startIdx; i < endIdx; i++) {
             labels.push(formatTimeOnly(times[i]));
-            values.push(temps[i]);
+            const converted = convertTemperatureValue(temps[i]);
+            values.push(converted !== null ? Number(converted.toFixed(1)) : null);
         }
 
         const isDark = getCurrentTheme() === 'dark';
@@ -999,7 +1132,7 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'Temperatur (°C)',
+                    label: `Temperatur (${unitSymbol})`,
                     data: values,
                     borderColor: lineColor,
                     backgroundColor: gradient,
@@ -1031,7 +1164,7 @@
                         displayColors: false,
                         callbacks: {
                             label: function (context) {
-                                return `Suhu: ${context.parsed.y}°C`;
+                                return `Suhu: ${context.parsed.y}${unitSymbol}`;
                             },
                         },
                     },
@@ -1390,7 +1523,7 @@
             const tempWrap = document.createElement('div');
             const tempVal = document.createElement('div');
             tempVal.className = 'compare-temp';
-            tempVal.textContent = formatTemp(current.temperature_2m, '°C');
+            tempVal.textContent = formatTemp(current.temperature_2m, false);
             const condVal = document.createElement('div');
             condVal.className = 'compare-cond';
             condVal.textContent = info.label;
@@ -1486,6 +1619,7 @@
 
     function init() {
         initTheme();
+        initTemperatureUnit();
         initFavorites();
         initSearchHistory();
         initSearch();
