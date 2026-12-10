@@ -7,7 +7,7 @@ declare(strict_types=1);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="SkyCast — Weather Intelligence Dashboard modern dengan data cuaca real-time dari Open-Meteo API.">
+    <meta name="description" content="SkyCast — Weather Intelligence Dashboard modern dengan data cuaca dan kualitas udara real-time dari Open-Meteo API.">
     <title>SkyCast — Weather Intelligence Dashboard</title>
 
     <!-- Prevent theme flash (FOUC) before CSS loads -->
@@ -328,6 +328,141 @@ declare(strict_types=1);
                 </article>
             </section>
 
+            <!-- Air Quality Index & Pollutants Section -->
+            <section class="card aqi-section" aria-labelledby="aqi-heading">
+                <div class="section-header aqi-header">
+                    <div class="aqi-title-group">
+                        <span class="aqi-heading-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h2 id="aqi-heading" class="section-title">Kualitas Udara (Air Quality)</h2>
+                            <p id="aqi-subtitle" class="section-subtitle">Indeks polusi udara &amp; konsentrasi partikulat real-time</p>
+                        </div>
+                    </div>
+
+                    <div class="aqi-scale-toggle" role="group" aria-label="Pilih standar indeks kualitas udara">
+                        <button
+                            type="button"
+                            id="aqi-scale-eaqi-btn"
+                            class="aqi-scale-btn is-active"
+                            data-scale="eaqi"
+                            aria-pressed="true"
+                            title="European Air Quality Index (Skala 0–100+)"
+                        >
+                            European AQI
+                        </button>
+                        <button
+                            type="button"
+                            id="aqi-scale-us-btn"
+                            class="aqi-scale-btn"
+                            data-scale="us_aqi"
+                            aria-pressed="false"
+                            title="US EPA Air Quality Index (Skala 0–500)"
+                        >
+                            US AQI
+                        </button>
+                    </div>
+                </div>
+
+                <!-- AQI Loading State -->
+                <div id="aqi-loading" class="aqi-state-box" aria-live="polite" hidden>
+                    <div class="spinner" aria-hidden="true"></div>
+                    <span>Memuat data kualitas udara...</span>
+                </div>
+
+                <!-- AQI Error State -->
+                <div id="aqi-error" class="aqi-error-box" role="alert" hidden>
+                    <span id="aqi-error-message">Gagal memuat data kualitas udara.</span>
+                    <button type="button" id="aqi-retry-btn" class="btn btn-sm btn-ghost">Muat Ulang</button>
+                </div>
+
+                <!-- AQI Content -->
+                <div id="aqi-content" class="aqi-body">
+                    <div class="aqi-overview-grid">
+                        <div id="aqi-hero-box" class="aqi-hero-box aqi-level-unknown">
+                            <div class="aqi-hero-top">
+                                <span id="aqi-standard-label" class="aqi-standard-label">European AQI (EAQI)</span>
+                                <span id="aqi-category-badge" class="aqi-category-badge">—</span>
+                            </div>
+
+                            <div class="aqi-score-row">
+                                <div id="aqi-main-value" class="aqi-main-value">—</div>
+                                <div class="aqi-secondary-info">
+                                    <span id="aqi-alt-index" class="aqi-alt-index">US AQI: —</span>
+                                    <span id="aqi-updated-time" class="aqi-updated-time">Pembaruan: —</span>
+                                </div>
+                            </div>
+
+                            <div class="aqi-meter-wrap" aria-hidden="true">
+                                <div class="aqi-meter-track">
+                                    <div id="aqi-meter-fill" class="aqi-meter-fill" style="width: 0%;"></div>
+                                </div>
+                                <div id="aqi-meter-labels" class="aqi-meter-labels">
+                                    <span>0 (Baik)</span>
+                                    <span>40</span>
+                                    <span>80</span>
+                                    <span>100+</span>
+                                </div>
+                            </div>
+
+                            <p id="aqi-description" class="aqi-description">
+                                Memuat informasi dampak kualitas udara terhadap aktivitas luar ruang...
+                            </p>
+                        </div>
+
+                        <div class="aqi-pollutants-grid" aria-label="Rincian Konsentrasi Polutan Udara">
+                            <article class="aqi-pollutant-card">
+                                <div class="aqi-pollutant-head">
+                                    <span class="aqi-pollutant-code">PM2.5</span>
+                                    <span class="aqi-pollutant-name">Partikulat Halus</span>
+                                </div>
+                                <div id="aqi-pm25-val" class="aqi-pollutant-value">—</div>
+                                <div class="aqi-pollutant-unit">μg/m³</div>
+                            </article>
+
+                            <article class="aqi-pollutant-card">
+                                <div class="aqi-pollutant-head">
+                                    <span class="aqi-pollutant-code">PM10</span>
+                                    <span class="aqi-pollutant-name">Partikulat Kasar</span>
+                                </div>
+                                <div id="aqi-pm10-val" class="aqi-pollutant-value">—</div>
+                                <div class="aqi-pollutant-unit">μg/m³</div>
+                            </article>
+
+                            <article class="aqi-pollutant-card">
+                                <div class="aqi-pollutant-head">
+                                    <span class="aqi-pollutant-code">O₃</span>
+                                    <span class="aqi-pollutant-name">Ozon Permukaan</span>
+                                </div>
+                                <div id="aqi-o3-val" class="aqi-pollutant-value">—</div>
+                                <div class="aqi-pollutant-unit">μg/m³</div>
+                            </article>
+
+                            <article class="aqi-pollutant-card">
+                                <div class="aqi-pollutant-head">
+                                    <span class="aqi-pollutant-code">NO₂</span>
+                                    <span class="aqi-pollutant-name">Nitrogen Dioksida</span>
+                                </div>
+                                <div id="aqi-no2-val" class="aqi-pollutant-value">—</div>
+                                <div class="aqi-pollutant-unit">μg/m³</div>
+                            </article>
+
+                            <article class="aqi-pollutant-card">
+                                <div class="aqi-pollutant-head">
+                                    <span class="aqi-pollutant-code">CO</span>
+                                    <span class="aqi-pollutant-name">Karbon Monoksida</span>
+                                </div>
+                                <div id="aqi-co-val" class="aqi-pollutant-value">—</div>
+                                <div class="aqi-pollutant-unit">μg/m³</div>
+                            </article>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- Hourly Forecast -->
             <section class="card hourly-section" aria-labelledby="hourly-heading">
                 <div class="section-header">
@@ -414,7 +549,7 @@ declare(strict_types=1);
                 <strong>SkyCast</strong> — Weather Intelligence Dashboard
             </p>
             <p class="footer-attribution">
-                Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
+                Weather &amp; Air Quality data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
                 under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
             </p>
         </div>

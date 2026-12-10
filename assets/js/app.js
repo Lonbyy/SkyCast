@@ -17,6 +17,7 @@
     const STORAGE_KEYS = {
         theme: 'skycast-theme',
         unit: 'skycast_temperature_unit',
+        aqiScale: 'skycast_aqi_scale',
         city: 'skycast-active-city',
         favorites: 'skycast_favorite_cities',
         history: 'skycast_search_history',
@@ -27,6 +28,12 @@
         fahrenheit: 'fahrenheit',
     };
 
+    const AQI_SCALES = {
+        eaqi: 'eaqi',
+        usAqi: 'us_aqi',
+    };
+
+    const AIR_QUALITY_API_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
     const MAX_COMPARE_CITIES = 3;
     const MAX_SEARCH_HISTORY = 5;
     const API_TIMEOUT_MS = 15000;
@@ -45,8 +52,10 @@
 
     const state = {
         temperatureUnit: TEMPERATURE_UNITS.celsius,
+        aqiScale: AQI_SCALES.eaqi,
         activeCity: null,
         forecast: null,
+        airQuality: null,
         favoriteCities: [],
         searchHistory: [],
         comparedCities: [],
@@ -57,6 +66,7 @@
         historyFeedbackTimer: null,
         activeDropdownIndex: -1,
         activeWeatherController: null,
+        activeAirQualityController: null,
     };
 
     /* ------------------------------------------------------------------
@@ -109,6 +119,28 @@
         metricUvNote: document.getElementById('metric-uv-note'),
         metricPrecipitation: document.getElementById('metric-precipitation'),
         metricPrecipitationNote: document.getElementById('metric-precipitation-note'),
+
+        aqiScaleEaqiBtn: document.getElementById('aqi-scale-eaqi-btn'),
+        aqiScaleUsBtn: document.getElementById('aqi-scale-us-btn'),
+        aqiLoading: document.getElementById('aqi-loading'),
+        aqiError: document.getElementById('aqi-error'),
+        aqiErrorMsg: document.getElementById('aqi-error-message'),
+        aqiRetryBtn: document.getElementById('aqi-retry-btn'),
+        aqiContent: document.getElementById('aqi-content'),
+        aqiHeroBox: document.getElementById('aqi-hero-box'),
+        aqiStandardLabel: document.getElementById('aqi-standard-label'),
+        aqiCategoryBadge: document.getElementById('aqi-category-badge'),
+        aqiMainValue: document.getElementById('aqi-main-value'),
+        aqiAltIndex: document.getElementById('aqi-alt-index'),
+        aqiUpdatedTime: document.getElementById('aqi-updated-time'),
+        aqiMeterFill: document.getElementById('aqi-meter-fill'),
+        aqiMeterLabels: document.getElementById('aqi-meter-labels'),
+        aqiDescription: document.getElementById('aqi-description'),
+        aqiPm25Val: document.getElementById('aqi-pm25-val'),
+        aqiPm10Val: document.getElementById('aqi-pm10-val'),
+        aqiO3Val: document.getElementById('aqi-o3-val'),
+        aqiNo2Val: document.getElementById('aqi-no2-val'),
+        aqiCoVal: document.getElementById('aqi-co-val'),
 
         hourlyList: document.getElementById('hourly-scroll-list'),
         dailyList: document.getElementById('daily-forecast-list'),
@@ -813,7 +845,7 @@
     }
 
     /* ------------------------------------------------------------------
-       API Calls
+       API Calls (Weather & Air Quality)
        ------------------------------------------------------------------ */
     function buildApiUrl(endpoint, params) {
         const url = new URL(endpoint, API_BASE_URL);
@@ -826,6 +858,8 @@
     async function fetchJson(url, options = {}) {
         const timeoutMs = options.timeoutMs || API_TIMEOUT_MS;
         const externalSignal = options.signal || null;
+        const networkErrorMsg = options.networkErrorMsg
+            || 'Tidak dapat terhubung ke server lokal. Pastikan Apache atau PHP server berjalan.';
         const controller = new AbortController();
         let timedOut = false;
 
@@ -863,7 +897,7 @@
                 abortErr.isAborted = true;
                 throw abortErr;
             }
-            throw new Error('Tidak dapat terhubung ke server lokal. Pastikan Apache atau PHP server berjalan.');
+            throw new Error(networkErrorMsg);
         } finally {
             clearTimeout(timeoutId);
             if (externalSignal) {
@@ -876,11 +910,13 @@
         try {
             payload = JSON.parse(rawText);
         } catch (e) {
-            throw new Error(`Respons server tidak valid (HTTP ${res.status}). Pastikan endpoint PHP berjalan dengan benar.`);
+            throw new Error(`Respons server tidak valid (HTTP ${res.status}).`);
         }
 
-        if (!res.ok || !payload || payload.success === false) {
-            const message = (payload && payload.error) ? payload.error : `Permintaan gagal (HTTP ${res.status}).`;
+        if (!res.ok || !payload || payload.success === false || payload.error === true) {
+            const message = (payload && (payload.reason || payload.error))
+                ? String(payload.reason || payload.error)
+                : `Permintaan gagal (HTTP ${res.status}).`;
             throw new Error(message);
         }
 
@@ -899,6 +935,358 @@
             tz: city.timezone || 'auto',
         });
         return fetchJson(buildApiUrl('weather.php', params), { signal });
+    }
+
+    async function getAirQualityApi(city, signal) {
+        const url = new URL(AIR_QUALITY_API_URL);
+        url.search = new URLSearchParams({
+            latitude: String(city.latitude),
+            longitude: String(city.longitude),
+            current: 'european_aqi,us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,ozone',
+            hourly: 'european_aqi,us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,ozone',
+            timezone: 'auto',
+            forecast_days: '1',
+        }).toString();
+
+        return fetchJson(url.href, {
+            signal,
+            networkErrorMsg: 'Tidak dapat terhubung ke layanan Open-Meteo Air Quality API.',
+        });
+    }
+
+    /* ------------------------------------------------------------------
+       Air Quality Classification & Rendering (EAQI & US AQI)
+       EAQI and US AQI have strictly separate scales and categories.
+       ------------------------------------------------------------------ */
+    function classifyEuropeanAqi(value) {
+        if (value === null || value === undefined || Number.isNaN(Number(value))) {
+            return {
+                label: 'Tidak Tersedia',
+                levelClass: 'aqi-level-unknown',
+                percent: 0,
+                description: 'Data European AQI tidak tersedia untuk lokasi ini saat ini.',
+            };
+        }
+        const v = Number(value);
+        if (v <= 20) {
+            return {
+                label: 'Good (Baik)',
+                levelClass: 'aqi-level-good',
+                percent: Math.max(8, Math.min(20, (v / 20) * 20)),
+                description: 'Kualitas udara sangat baik (EAQI 0–20). Bebas melakukan aktivitas luar ruang tanpa risiko polusi.',
+            };
+        }
+        if (v <= 40) {
+            return {
+                label: 'Fair (Cukup Baik)',
+                levelClass: 'aqi-level-fair',
+                percent: 20 + ((v - 20) / 20) * 20,
+                description: 'Kualitas udara cukup baik (EAQI 21–40). Aman untuk aktivitas normal di luar ruangan.',
+            };
+        }
+        if (v <= 60) {
+            return {
+                label: 'Moderate (Sedang)',
+                levelClass: 'aqi-level-moderate',
+                percent: 40 + ((v - 40) / 20) * 20,
+                description: 'Kualitas udara sedang (EAQI 41–60). Kelompok sensitif sebaiknya mengurangi aktivitas berat di luar.',
+            };
+        }
+        if (v <= 80) {
+            return {
+                label: 'Poor (Buruk)',
+                levelClass: 'aqi-level-poor',
+                percent: 60 + ((v - 60) / 20) * 18,
+                description: 'Kualitas udara buruk (EAQI 61–80). Pertimbangkan mengurangi aktivitas fisik intensif di luar ruangan.',
+            };
+        }
+        if (v <= 100) {
+            return {
+                label: 'Very Poor (Sangat Buruk)',
+                levelClass: 'aqi-level-very-poor',
+                percent: 78 + ((v - 80) / 20) * 14,
+                description: 'Kualitas udara sangat buruk (EAQI 81–100). Batasi waktu berada di luar ruang dan gunakan masker pelindung.',
+            };
+        }
+        return {
+            label: 'Extremely Poor (Ekstrem)',
+            levelClass: 'aqi-level-hazardous',
+            percent: 100,
+            description: 'Kualitas udara sangat ekstrem (EAQI > 100). Hindari aktivitas luar ruang karena berisiko tinggi bagi kesehatan.',
+        };
+    }
+
+    function classifyUsAqi(value) {
+        if (value === null || value === undefined || Number.isNaN(Number(value))) {
+            return {
+                label: 'Tidak Tersedia',
+                levelClass: 'aqi-level-unknown',
+                percent: 0,
+                description: 'Data US AQI tidak tersedia untuk lokasi ini saat ini.',
+            };
+        }
+        const v = Number(value);
+        if (v <= 50) {
+            return {
+                label: 'Good (Baik)',
+                levelClass: 'aqi-level-good',
+                percent: Math.max(8, (v / 50) * 20),
+                description: 'Kualitas udara baik (US AQI 0–50). Polusi udara menimbulkan risiko minimal atau tidak ada sama sekali.',
+            };
+        }
+        if (v <= 100) {
+            return {
+                label: 'Moderate (Sedang)',
+                levelClass: 'aqi-level-moderate',
+                percent: 20 + ((v - 50) / 50) * 20,
+                description: 'Kualitas udara dapat diterima (US AQI 51–100). Individu yang sangat sensitif terhadap polusi dapat terdampak ringan.',
+            };
+        }
+        if (v <= 150) {
+            return {
+                label: 'Unhealthy for Sensitive Groups',
+                levelClass: 'aqi-level-poor',
+                percent: 40 + ((v - 100) / 50) * 20,
+                description: 'Tidak sehat bagi kelompok sensitif (US AQI 101–150). Anak-anak, lansia, dan penderita asma perlu membatasi aktivitas luar.',
+            };
+        }
+        if (v <= 200) {
+            return {
+                label: 'Unhealthy (Tidak Sehat)',
+                levelClass: 'aqi-level-very-poor',
+                percent: 60 + ((v - 150) / 50) * 18,
+                description: 'Tidak sehat (US AQI 151–200). Setiap orang dapat mulai merasakan dampak kesehatan; kurangi aktivitas luar ruang.',
+            };
+        }
+        if (v <= 300) {
+            return {
+                label: 'Very Unhealthy (Sangat Tidak Sehat)',
+                levelClass: 'aqi-level-hazardous',
+                percent: 78 + ((v - 200) / 100) * 14,
+                description: 'Peringatan kesehatan (US AQI 201–300). Risiko gangguan pernapasan meningkat bagi seluruh populasi.',
+            };
+        }
+        return {
+            label: 'Hazardous (Berbahaya)',
+            levelClass: 'aqi-level-hazardous',
+            percent: 100,
+            description: 'Kondisi darurat kesehatan (US AQI 301–500). Hindari seluruh aktivitas fisik di luar ruangan.',
+        };
+    }
+
+    function resolveAirQualitySnapshot(aqPayload) {
+        if (!aqPayload || typeof aqPayload !== 'object') {
+            return null;
+        }
+        const current = aqPayload.current || {};
+        const hourly = aqPayload.hourly || {};
+        const hourlyTimes = Array.isArray(hourly.time) ? hourly.time : [];
+        const fallbackIdx = findStartingHourIndex(hourlyTimes, current.time || null);
+
+        function pickMetric(key) {
+            if (current[key] !== null && current[key] !== undefined && !Number.isNaN(Number(current[key]))) {
+                return Number(current[key]);
+            }
+            if (Array.isArray(hourly[key]) && hourly[key][fallbackIdx] !== null && hourly[key][fallbackIdx] !== undefined) {
+                const n = Number(hourly[key][fallbackIdx]);
+                return Number.isNaN(n) ? null : n;
+            }
+            return null;
+        }
+
+        return {
+            time: current.time || (hourlyTimes[fallbackIdx] || null),
+            european_aqi: pickMetric('european_aqi'),
+            us_aqi: pickMetric('us_aqi'),
+            pm2_5: pickMetric('pm2_5'),
+            pm10: pickMetric('pm10'),
+            carbon_monoxide: pickMetric('carbon_monoxide'),
+            nitrogen_dioxide: pickMetric('nitrogen_dioxide'),
+            ozone: pickMetric('ozone'),
+        };
+    }
+
+    function formatPollutantValue(val, decimals = 1) {
+        if (val === null || val === undefined || Number.isNaN(Number(val))) {
+            return '—';
+        }
+        return Number(val).toFixed(decimals);
+    }
+
+    function setAirQualityLoading(isLoading) {
+        if (!els.aqiLoading) return;
+        els.aqiLoading.hidden = !isLoading;
+        if (isLoading) {
+            if (els.aqiError) els.aqiError.hidden = true;
+            if (els.aqiContent) els.aqiContent.hidden = true;
+        }
+    }
+
+    function showAirQualityError(message) {
+        if (!els.aqiError || !els.aqiErrorMsg) return;
+        els.aqiErrorMsg.textContent = message;
+        els.aqiError.hidden = false;
+        if (els.aqiLoading) els.aqiLoading.hidden = true;
+        if (els.aqiContent) els.aqiContent.hidden = true;
+    }
+
+    function updateAqiScaleButtons() {
+        const isUs = state.aqiScale === AQI_SCALES.usAqi;
+        if (els.aqiScaleEaqiBtn) {
+            els.aqiScaleEaqiBtn.classList.toggle('is-active', !isUs);
+            els.aqiScaleEaqiBtn.setAttribute('aria-pressed', String(!isUs));
+        }
+        if (els.aqiScaleUsBtn) {
+            els.aqiScaleUsBtn.classList.toggle('is-active', isUs);
+            els.aqiScaleUsBtn.setAttribute('aria-pressed', String(isUs));
+        }
+    }
+
+    function renderAirQuality(aqPayload) {
+        if (!els.aqiContent) return;
+
+        const snapshot = resolveAirQualitySnapshot(aqPayload);
+        if (!snapshot) {
+            showAirQualityError('Data kualitas udara tidak tersedia untuk lokasi ini.');
+            return;
+        }
+
+        const isUsScale = state.aqiScale === AQI_SCALES.usAqi;
+        const primaryValue = isUsScale ? snapshot.us_aqi : snapshot.european_aqi;
+        const secondaryValue = isUsScale ? snapshot.european_aqi : snapshot.us_aqi;
+        const classification = isUsScale
+            ? classifyUsAqi(primaryValue)
+            : classifyEuropeanAqi(primaryValue);
+
+        if (els.aqiHeroBox) {
+            els.aqiHeroBox.className = `aqi-hero-box ${classification.levelClass}`;
+        }
+        if (els.aqiStandardLabel) {
+            els.aqiStandardLabel.textContent = isUsScale
+                ? 'US EPA Air Quality Index'
+                : 'European AQI (EAQI)';
+        }
+        if (els.aqiCategoryBadge) {
+            els.aqiCategoryBadge.textContent = classification.label;
+        }
+        if (els.aqiMainValue) {
+            els.aqiMainValue.textContent = primaryValue !== null ? String(Math.round(primaryValue)) : '—';
+        }
+        if (els.aqiAltIndex) {
+            const altLabel = isUsScale ? 'EAQI' : 'US AQI';
+            const altText = secondaryValue !== null ? String(Math.round(secondaryValue)) : '—';
+            els.aqiAltIndex.textContent = `${altLabel}: ${altText}`;
+        }
+        if (els.aqiUpdatedTime) {
+            els.aqiUpdatedTime.textContent = snapshot.time
+                ? `Pukul ${formatTimeOnly(snapshot.time)}`
+                : 'Real-time';
+        }
+        if (els.aqiMeterFill) {
+            els.aqiMeterFill.style.width = `${Math.max(0, Math.min(100, classification.percent))}%`;
+        }
+        if (els.aqiMeterLabels) {
+            els.aqiMeterLabels.innerHTML = isUsScale
+                ? '<span>0 (Good)</span><span>100</span><span>200</span><span>300+</span>'
+                : '<span>0 (Good)</span><span>40</span><span>80</span><span>100+</span>';
+        }
+        if (els.aqiDescription) {
+            els.aqiDescription.textContent = classification.description;
+        }
+
+        if (els.aqiPm25Val) els.aqiPm25Val.textContent = formatPollutantValue(snapshot.pm2_5, 1);
+        if (els.aqiPm10Val) els.aqiPm10Val.textContent = formatPollutantValue(snapshot.pm10, 1);
+        if (els.aqiO3Val) els.aqiO3Val.textContent = formatPollutantValue(snapshot.ozone, 1);
+        if (els.aqiNo2Val) els.aqiNo2Val.textContent = formatPollutantValue(snapshot.nitrogen_dioxide, 1);
+        if (els.aqiCoVal) els.aqiCoVal.textContent = formatPollutantValue(snapshot.carbon_monoxide, 0);
+
+        if (els.aqiError) els.aqiError.hidden = true;
+        if (els.aqiLoading) els.aqiLoading.hidden = true;
+        els.aqiContent.hidden = false;
+    }
+
+    async function loadAirQuality(city) {
+        const normalizedCity = normalizeCity(city);
+        if (!normalizedCity) return;
+
+        if (state.activeAirQualityController) {
+            state.activeAirQualityController.abort();
+        }
+        const controller = new AbortController();
+        state.activeAirQualityController = controller;
+
+        setAirQualityLoading(true);
+
+        try {
+            const aqData = await getAirQualityApi(normalizedCity, controller.signal);
+            state.airQuality = aqData;
+            renderAirQuality(aqData);
+        } catch (err) {
+            if (err && err.isAborted) {
+                return;
+            }
+            state.airQuality = null;
+            showAirQualityError(
+                err && err.message
+                    ? err.message
+                    : 'Gagal memuat data kualitas udara untuk lokasi ini.'
+            );
+        } finally {
+            if (state.activeAirQualityController === controller) {
+                state.activeAirQualityController = null;
+            }
+        }
+    }
+
+    function setAqiScale(scale, persist = true) {
+        const normalized = scale === AQI_SCALES.usAqi ? AQI_SCALES.usAqi : AQI_SCALES.eaqi;
+        state.aqiScale = normalized;
+
+        if (persist) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.aqiScale, normalized);
+            } catch (e) {
+                // Ignore storage errors
+            }
+        }
+
+        updateAqiScaleButtons();
+        if (state.airQuality) {
+            renderAirQuality(state.airQuality);
+        }
+    }
+
+    function initAirQuality() {
+        try {
+            const savedScale = localStorage.getItem(STORAGE_KEYS.aqiScale);
+            if (savedScale === AQI_SCALES.usAqi || savedScale === AQI_SCALES.eaqi) {
+                state.aqiScale = savedScale;
+            }
+        } catch (e) {
+            // Keep default EAQI
+        }
+
+        updateAqiScaleButtons();
+
+        if (els.aqiScaleEaqiBtn) {
+            els.aqiScaleEaqiBtn.addEventListener('click', function () {
+                setAqiScale(AQI_SCALES.eaqi, true);
+            });
+        }
+
+        if (els.aqiScaleUsBtn) {
+            els.aqiScaleUsBtn.addEventListener('click', function () {
+                setAqiScale(AQI_SCALES.usAqi, true);
+            });
+        }
+
+        if (els.aqiRetryBtn) {
+            els.aqiRetryBtn.addEventListener('click', function () {
+                if (state.activeCity) {
+                    loadAirQuality(state.activeCity);
+                }
+            });
+        }
     }
 
     /* ------------------------------------------------------------------
@@ -1212,6 +1600,9 @@
         hideError();
         setLoading(true);
         els.emptyState.hidden = true;
+
+        // Fetch Air Quality in parallel using the selected city's coordinates
+        loadAirQuality(normalizedCity);
 
         try {
             const response = await getWeatherApi(normalizedCity, controller.signal);
@@ -1620,6 +2011,7 @@
     function init() {
         initTheme();
         initTemperatureUnit();
+        initAirQuality();
         initFavorites();
         initSearchHistory();
         initSearch();
