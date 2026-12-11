@@ -47,3 +47,4 @@ php vendor/bin/phpunit
 ## Continuous Integration
 
 SkyCast menggunakan GitHub Actions untuk menjalankan pemeriksaan sintaks PHP dan pengujian PHPUnit secara otomatis pada setiap push dan pull request yang ditujukan ke branch `main`.
+Pengujian CI juga dilakukan melalui Pull Request sebelum perubahan digabungkan ke branch main.
